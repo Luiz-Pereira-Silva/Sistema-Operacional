@@ -135,11 +135,6 @@ def interpretar_comando(comando, diretorio_atual, super_bloco):
             io.limpar_blocos(blocos_antigos)
             io.atualizar_metadados()
 
-        elif executar_string == "cd":
-            alvo = procurar_diretorio(partes[1], super_bloco.root, sessao)
-            io.ler_metadados()
-            return alvo
-
         # ---------- comandos da etapa 3 ----------
         elif executar_string == "login":
             senha = partes[2] if len(partes) > 2 else getpass.getpass("Senha: ")

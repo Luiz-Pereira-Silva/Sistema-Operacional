@@ -43,22 +43,22 @@ class GerenciadorIO:
             return []
         requisicoes = [item[0] for item in self.fila]
         resultado = self.scheduler.schedule(requisicoes, self.cabeca)
-        print(f"\n========== ESCALONAMENTO {getattr(self.scheduler, 'nome', 'FCFS')} ==========")
-        print("Ordem de atendimento:", " -> ".join(map(str, resultado.order)))
-        print("Deslocamentos:",resultado.movements)
-        print("Movimento total:", resultado.total_movement, "trilhas")
+        #print(f"\n========== ESCALONAMENTO {getattr(self.scheduler, 'nome', 'FCFS')} ==========")
+        #print("Ordem de atendimento:", " -> ".join(map(str, resultado.order)))
+        #print("Deslocamentos:",resultado.movements)
+        #print("Movimento total:", resultado.total_movement, "trilhas")
         resultados_leitura = []
         for requisicao, operacao, bloco, dados in self.fila:
             if operacao == "WRITE":
                 self.raid.write_block(bloco,dados)
-                print(f"[DISCO] WRITE - Bloco lógico {bloco}")
+                #print(f"[DISCO] WRITE - Bloco lógico {bloco}")
             elif operacao == "READ":
                 dados_lidos = self.raid.read_block(bloco)
                 resultados_leitura.append(dados_lidos)
-                print(f"[DISCO] READ - Bloco lógico {bloco}")
+                #print(f"[DISCO] READ - Bloco lógico {bloco}")
         self.cabeca = resultado.order[-1]
         self.fila.clear()
-        print("========================================\n")
+        #print("========================================\n")
         return resultados_leitura
 
     def gravar_bloco_fs(self, bloco):
