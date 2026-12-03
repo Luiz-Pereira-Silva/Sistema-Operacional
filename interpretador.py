@@ -1,5 +1,9 @@
 import getpass
 import shlex
+import os
+import pickle
+import tempfile
+from pathlib import Path
 import numpy as np
 import comandos_memoria as mem
 import diagnostico as diag
@@ -13,8 +17,16 @@ from seguranca import (
     LER, ESCREVER, EXECUTAR, formatar_permissoes
 )
 
+# O arquivo de estado fica ao lado deste módulo, na raiz do projeto.
+ARQUIVO_PERSISTENCIA_PADRAO = Path(__file__).resolve().parent / "super_bloco.pkl"
+
+
 class Super_bloco:
-    def __init__(self, num_molduras=None):
+    def __init__(self, num_molduras=None, arquivo_persistencia=None):
+        self.arquivo_persistencia = Path(
+            arquivo_persistencia or ARQUIVO_PERSISTENCIA_PADRAO
+        ).resolve()
+
         self.bitmap_blocos = np.zeros(25, dtype=np.uint8)
         self.blocos = np.zeros((25, file.tamanho_bloco), dtype=np.uint8)
         self.bitmap_inodes = np.zeros(10, dtype=np.uint8)
@@ -24,6 +36,63 @@ class Super_bloco:
         self.sessao = Sessao(self.usuarios)
         self.gerenciador_io = GerenciadorIO(self)
         mem.iniciar_memoria(self, num_molduras)
+
+    @classmethod
+    def carregar_ou_criar(cls, num_molduras=None, arquivo_persistencia=None):
+        """
+        Recupera o super-bloco salvo. Se ainda não existir um arquivo de estado,
+        cria um super-bloco novo e grava seu estado inicial.
+        """
+        caminho = Path(
+            arquivo_persistencia or ARQUIVO_PERSISTENCIA_PADRAO
+        ).resolve()
+
+        if caminho.exists():
+            try:
+                with caminho.open("rb") as arquivo:
+                    super_bloco = pickle.load(arquivo)
+            except (pickle.PickleError, EOFError, AttributeError, ImportError) as erro:
+                raise RuntimeError(
+                    f"Não foi possível carregar o estado salvo em '{caminho}': {erro}"
+                ) from erro
+
+            if not isinstance(super_bloco, cls):
+                raise RuntimeError(
+                    f"O arquivo '{caminho}' não contém um estado válido de Super_bloco."
+                )
+
+            # O caminho informado nesta execução prevalece sobre o caminho salvo.
+            super_bloco.arquivo_persistencia = caminho
+            return super_bloco
+
+        super_bloco = cls(num_molduras, caminho)
+        super_bloco.salvar()
+        return super_bloco
+
+    def salvar(self):
+        """Salva o estado completo de forma atômica para reduzir risco de corrupção."""
+        caminho = Path(self.arquivo_persistencia)
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+
+        caminho_temporario = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="wb",
+                dir=caminho.parent,
+                prefix=f".{caminho.name}.",
+                suffix=".tmp",
+                delete=False
+            ) as arquivo:
+                caminho_temporario = Path(arquivo.name)
+                pickle.dump(self, arquivo, protocol=pickle.HIGHEST_PROTOCOL)
+                arquivo.flush()
+                os.fsync(arquivo.fileno())
+
+            os.replace(caminho_temporario, caminho)
+
+        finally:
+            if caminho_temporario is not None and caminho_temporario.exists():
+                caminho_temporario.unlink()
 
 def caminho_completo(caminho, nome):
     return caminho.rstrip("/") + "/" + nome
@@ -57,9 +126,11 @@ def interpretar_comando(comando, diretorio_atual, super_bloco):
         executar_string = partes[0]
 
         if mem.tratar(executar_string, partes, super_bloco):
+            super_bloco.salvar()
             return diretorio_atual
 
         if diag.tratar(executar_string, partes, super_bloco):
+            super_bloco.salvar()
             return diretorio_atual
 
         if executar_string == "mkdir":
@@ -260,6 +331,15 @@ def interpretar_comando(comando, diretorio_atual, super_bloco):
 
         else:
             print("Comando inexistente")
+
+        # Persistir somente depois que um comando de alteração terminar sem erro.
+        comandos_que_alteram_estado = {
+            "mkdir", "touch", "echo", "rmdir", "rm",
+            "groupadd", "useradd", "chmod", "chown",
+            "encrypt", "decrypt", "simular_ataque"
+        }
+        if executar_string in comandos_que_alteram_estado:
+            super_bloco.salvar()
 
     except PermissaoNegada as erro:
         print(f"[NEGADO]: {erro}")

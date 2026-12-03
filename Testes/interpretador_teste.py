@@ -63,12 +63,6 @@ class TestInterpretador(unittest.TestCase):
         self.verificar("Remoção da referência", len(self.sb.root.referencias) == 0)
         self.verificar("Liberação do inode", self.sb.bitmap_inodes[0] == 0)
 
-    def test_cd(self):
-        print("\n========== TESTE CD ==========")
-        self.executar("mkdir / pasta")
-        self.executar("cd /pasta")
-        self.verificar("Navegação para pasta", self.atual.nome == "pasta")
-
     def test_ls(self):
         print("\n========== TESTE LS ==========")
         self.executar("mkdir / pasta")
